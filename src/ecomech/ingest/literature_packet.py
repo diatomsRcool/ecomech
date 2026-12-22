@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
@@ -66,8 +67,12 @@ def fetch_papers(query: str, max_results: int) -> list[dict]:
     url = f"{EUROPE_PMC_URL}?{params}"
 
     req = urllib.request.Request(url, headers={"User-Agent": "ecomech-literature-scan/1.0"})
-    with urllib.request.urlopen(req, timeout=30) as resp:
-        data = json.loads(resp.read())
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            data = json.loads(resp.read())
+    except urllib.error.URLError as exc:
+        print(f"WARNING: Europe PMC request failed: {exc}", file=sys.stderr)
+        return []
 
     papers = []
     for result in data.get("resultList", {}).get("result", []):
@@ -108,7 +113,10 @@ def main() -> None:
     print(f"Query: {query}", file=sys.stderr)
 
     papers = fetch_papers(query, args.max_results)
-    print(f"Fetched {len(papers)} papers", file=sys.stderr)
+    if not papers:
+        print("WARNING: No papers fetched (API error or empty result). Writing empty packet.", file=sys.stderr)
+    else:
+        print(f"Fetched {len(papers)} papers", file=sys.stderr)
 
     packet = {
         "source": args.source,
